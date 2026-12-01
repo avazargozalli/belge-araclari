@@ -260,7 +260,10 @@ jobs:
           text = "\n".join(page.extract_text() or "" for page in reader.pages)
           print("pages:", len(reader.pages))
           assert len(reader.pages) == 2, f"expected 2 pages, got {len(reader.pages)}"
-          assert "BAŞVURU FORMU" in text and "EK-46" in text, "form text missing"
+          # Compared without spaces and with ASCII words only: extraction of Turkish capitals varies by font.
+          squeezed = "".join(text.split())
+          print(text[:300])
+          assert "FORMU" in squeezed and "EK-46:" in squeezed and "Denemeba" in squeezed, "form text missing"
           assert "Please wait" not in text, "placeholder page was kept"
           catalog = reader.trailer["/Root"]
           assert "/XFA" not in catalog.get("/AcroForm", {}), "output is still an XFA form"
