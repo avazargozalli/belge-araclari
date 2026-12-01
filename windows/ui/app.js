@@ -23,6 +23,8 @@ const TOOLS = [
     subtitle: "UYAP UDF belgelerini biçimini koruyarak PDF'e veya Word'e çevirin, isterseniz tek dosyada birleştirin." },
   { id: 'toUdf', icon: 'toUdf', title: "UDF'ye Dönüştür", tint: 'var(--wine)', accepts: 'udfsource',
     subtitle: 'PDF ve Word belgelerini yazı tipi, hizalama, tablo ve antetiyle birlikte UYAP UDF belgesine çevirin.' },
+  { id: 'xfa', icon: 'xfa', title: "XFA Formundan PDF'e", tint: 'var(--violet)', accepts: 'pdf',
+    subtitle: "Yalnızca Adobe Reader'da açılan dinamik XFA formlarını, doldurulmuş hâliyle her yerde açılan normal PDF'e çevirin." },
   { id: 'office', icon: 'office', title: "Office'ten PDF'e", tint: 'var(--navy)', accepts: 'office',
     subtitle: 'Word, Excel ve PowerPoint dosyalarını PDF\'e çevirin, isterseniz tek PDF\'te birleştirin.' },
   { id: 'merge', icon: 'merge', title: 'PDF Birleştir', tint: 'var(--purple)', accepts: 'pdf',
@@ -62,6 +64,7 @@ const state = {
     convert: { files: [], merge: false, name: '', imagePage: 'a4', numbering: newNumbering(), job: newJob() },
     office: { files: [], merge: false, name: '', imagePage: 'a4', numbering: newNumbering(), job: newJob() },
     toUdf: { files: [], pdfMode: 'text', job: newJob() },
+    xfa: { files: [], numbering: newNumbering(), job: newJob() },
     compress: { files: [], level: 'balanced', scan: false, job: newJob() },
     images: { files: [], options: { pageSize: 'a4', orientation: 'auto', margin: 'none', quality: 'balanced' }, name: '', numbering: newNumbering(), job: newJob() },
     udf: { files: [], format: 'pdf', merge: true, name: '', numbering: newNumbering(), job: newJob() },
@@ -143,7 +146,7 @@ async function addFiles(toolId, paths) {
  * macOS: a mix of kinds goes to "PDF'e Dönüştür", office files alone to "Office'ten PDF'e". */
 async function routeFiles(paths) {
   const infos = await describe(paths);
-  if (state.view === 'toUdf') return addFiles('toUdf', infos.map((f) => f.path));
+  if (state.view === 'toUdf' || state.view === 'xfa') return addFiles(state.view, infos.map((f) => f.path));
   const kinds = new Set(infos.map((f) => f.kind));
   if (state.view === 'convert' || kinds.size > 1) {
     state.view = 'convert';
@@ -233,6 +236,11 @@ const actions = {
   },
 
   convert() { runConvert('convert'); },
+
+  xfa() {
+    const t = state.tools.xfa;
+    runJob('xfa', (job) => invoke('xfa_to_pdf', { job: job.id, paths: t.files.map((f) => f.path), numbers: numbersArg(t), outDir: outDir() }));
+  },
 
   toUdf() {
     const t = state.tools.toUdf;
@@ -555,6 +563,13 @@ function toolBody(id) {
             : banner("Makul seçenek dosyayı bozmadan küçültmeyi hedefler. Zaten optimize edilmiş PDF'lerde boyut her zaman azalmayabilir; bu durumda yeni dosya oluşturulmaz.")}
         </div>`;
     }
+    case 'xfa':
+      return filePicker(id, { title: 'XFA formlarını buraya sürükleyin', text: 'Dinamik XFA içeren PDF dosyaları · Her form ayrı bir normal PDF olur', listTitle: 'Formlar' }) + `
+        <div class="card pad">
+          <p class="eyebrow">Çıktı</p>
+          ${numberingOptions(t)}
+          ${banner("Form, doldurulmuş bilgileriyle birlikte sayfa sayfa çizilir ve her PDF okuyucuda açılan normal bir PDF olarak kaydedilir; metin seçilebilir kalır. Çıkan PDF'te alanlar artık doldurulamaz. Formun kendi düğmeleri gizlenir; form içindeki hesaplama betikleri çalıştırılmaz. Orijinal form değişmez.")}
+        </div>`;
     case 'toUdf': {
       const hasPdf = t.files.some((f) => f.kind === 'pdf');
       return filePicker(id, { title: 'PDF veya Word dosyalarını buraya sürükleyin', text: 'PDF, Word (.docx, .doc), RTF ve ODT · Her dosya ayrı bir UDF olur', listTitle: 'Dosyalar' }) + `
@@ -716,7 +731,7 @@ function actionBarHtml(id) {
   const tool = toolById[id];
   const t = state.tools[id];
   const job = t.job;
-  const label = { toUdf: "UDF'ye Çevir", convert: t.merge && t.files?.length > 1 ? 'Birleştir ve PDF Yap' : "PDF'e Çevir", office: t.merge && t.files?.length > 1 ? 'Birleştir ve PDF Yap' : "PDF'e Çevir",
+  const label = { xfa: "Normal PDF'e Çevir", toUdf: "UDF'ye Çevir", convert: t.merge && t.files?.length > 1 ? 'Birleştir ve PDF Yap' : "PDF'e Çevir", office: t.merge && t.files?.length > 1 ? 'Birleştir ve PDF Yap' : "PDF'e Çevir",
     compress: 'PDF Küçült', images: 'PDF Oluştur', udf: t.merge && t.files?.length > 1 ? (t.format === 'docx' ? 'Birleştir ve Word Yap' : 'Birleştir ve PDF Yap') : (t.format === 'docx' ? "Word'e Çevir" : "PDF'e Çevir"), merge: 'Birleştir', split: 'Böl', organize: 'Kaydet',
     pdfToImages: 'Görsellere Dönüştür', protect: t.mode === 'encrypt' ? 'Şifrele' : 'Şifreyi Kaldır' }[id];
   let info = '';
@@ -725,6 +740,7 @@ function actionBarHtml(id) {
     case 'compress': info = t.files.length ? `${t.files.length} PDF · ${formatBytes(totalSize(t.files))}` : 'PDF ekleyin'; disabled = !t.files.length; break;
     case 'images': info = t.files.length ? `${totalPages(t.files)} sayfa oluşturulacak` : 'Resim ekleyin'; disabled = !t.files.length; break;
     case 'udf': info = t.files.length ? `${t.files.length} UDF` : 'UDF ekleyin'; disabled = !t.files.length; break;
+    case 'xfa': info = t.files.length ? `${t.files.length} form` : 'XFA formu ekleyin'; disabled = !t.files.length; break;
     case 'toUdf': info = t.files.length ? `${t.files.length} dosya` : 'Dosya ekleyin'; disabled = !t.files.length; break;
     case 'convert': case 'office': info = t.files.length ? `${t.files.length} dosya` : 'Dosya ekleyin'; disabled = !t.files.length; break;
     case 'merge': info = t.files.length < 2 ? 'En az iki PDF ekleyin' : `${t.files.length} dosya · ${totalPages(t.files)} sayfa`; disabled = t.files.length < 2; break;

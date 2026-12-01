@@ -34,6 +34,11 @@ enum DocumentConverter {
     @discardableResult
     static func pdf(_ url: URL, to output: URL, imagePage: PageSize, useInstalled: Bool) throws -> String? {
         if FileTypes.isPDF(url) {
+            // A dynamic XFA form would otherwise contribute only its "please wait" page.
+            if XFARenderer.kind(url) == .dynamic {
+                _ = try XFARenderer.render(url, to: output)
+                return "XFA formu"
+            }
             try FileManager.default.copyItem(at: url, to: output)
             return nil
         }
@@ -67,12 +72,13 @@ enum DocumentConverter {
                     let out = temp.appendingPathComponent("\(i).pdf")
                     try pdf(url, to: out, imagePage: imagePage, useInstalled: useInstalled)
                     parts.append(out)
-                } else if FileTypes.isPDF(url) && !numbering.enabled {
+                } else if FileTypes.isPDF(url) && !numbering.enabled && XFARenderer.kind(url) != .dynamic {
                     results.append(ResultItem(title: url.lastPathComponent, detail: "Zaten PDF; olduğu gibi bırakıldı.", url: url))
                 } else if FileTypes.isPDF(url) {
-                    // The original is never changed: the numbered PDF is a copy.
-                    let out = Output.uniqueFile(in: Output.directory(for: url), base: Output.baseName(url) + " - numaralı", ext: "pdf")
-                    try FileManager.default.copyItem(at: url, to: out)
+                    // The original is never changed: the numbered (or flattened) PDF is a copy.
+                    let xfa = XFARenderer.kind(url) == .dynamic
+                    let out = Output.uniqueFile(in: Output.directory(for: url), base: Output.baseName(url) + (xfa ? " - normal" : " - numaralı"), ext: "pdf")
+                    try pdf(url, to: out, imagePage: imagePage, useInstalled: useInstalled)
                     let pages = CGPDFDocument(out as CFURL)?.numberOfPages ?? 0
                     results.append(ResultItem(title: out.lastPathComponent, detail: "\(pages) sayfa · \(formatBytes(fileSize(out)))", url: out))
                 } else {

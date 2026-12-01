@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="tr">
+<head>
+  <meta charset="utf-8">
+  <title>XFA</title>
+  <!-- The form can only load what ships with the app: nothing from the network. -->
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self' blob: data:; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' blob: data:; font-src 'self' blob: data:; worker-src 'self' blob:; connect-src 'self' ipc: http://ipc.localhost; object-src 'none'; form-action 'none'">
+  <link rel="stylesheet" href="vendor/pdfjs/xfa.css">
+  <style>
+    html, body { margin: 0; padding: 0; background: #fff; }
+    /* One box per form page, exactly the page's size; the form layer is scaled into it. */
+    .sheet { position: relative; overflow: hidden; background: #fff; break-after: page; break-inside: avoid; }
+    .sheet:last-child { break-after: auto; }
+    .sheet > .xfaLayer { position: absolute; left: 0; top: 0; transform-origin: 0 0; }
+    /* A flat copy: no field tinting, focus rings or required-field marks. */
+    .xfaLayer :is(.xfaTextfield, .xfaSelect) { background: transparent !important; outline: none !important; box-shadow: none !important; }
+    .xfaLayer *:required { outline: none !important; }
+    .xfaLayer :is(input, textarea, select) { caret-color: transparent; }
+    /* The form's own buttons ("add page", "submit"…) are not part of the printed form. */
+    .xfaLayer :is(.xfaButton, button) { visibility: hidden !important; }
+  </style>
+  <script type="module" src="xfa-print.js"></script>
+</head>
+<body><div id="pages"></div></body>
+</html>

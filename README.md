@@ -26,6 +26,7 @@
 
 - **Her şeyi PDF'e:** Word, Excel, PowerPoint, UDF, resim ve PDF dosyalarını karışık olarak tek ekrana bırakın; ayrı ayrı PDF yapın veya listedeki sırayla tek PDF'te birleştirin.
 - **UYAP UDF, iki yönde:** UDF'yi biçimini koruyarak PDF'e veya Word'e; PDF ve Word belgelerini yazı tipi, tablo ve antetiyle UDF'ye çevirin.
+- **XFA formundan normal PDF'e:** Yalnızca Adobe Reader'da açılan dinamik XFA formlarını (ör. AYM bireysel başvuru formu) doldurulmuş hâliyle her yerde açılan PDF'e çevirin.
 - **Sayfa numarası ekle:** PDF üreten her ekranda, konumu ve biçimi seçilebilir sayfa numarası.
 - **Tamamen yerel:** Giriş ekranı, hesap veya ağ kodu yoktur. Hiçbir dosya internete gönderilmez; orijinal dosyalar hiçbir zaman değiştirilmez.
 
@@ -38,6 +39,7 @@
 | **PDF'e Dönüştür** | Word, Excel, PowerPoint, UDF, resim (JPG, PNG, TIFF…) ve PDF dosyalarını **karışık olarak** alır; her birini ayrı PDF yapar veya listedeki sırayla **tek PDF'te birleştirir**. Sıra sürükleyerek değiştirilir. |
 | **Office'ten PDF'e** | Word (.docx, .doc, .rtf, .odt), Excel (.xlsx, .xls, .ods, .csv) ve PowerPoint (.pptx, .ppt, .odp) dosyalarını PDF'e çevirir, isterseniz birleştirir. |
 | **Resimden PDF'e** | JPG, PNG, WEBP, HEIC, TIFF (çok sayfalı), GIF ve BMP dosyalarını tek PDF yapar. Sayfa boyutu (A4, A5, Letter, Legal, resme göre), yönlendirme, kenar boşluğu ve kalite ayarlanır. |
+| **XFA Formundan PDF'e** | Dinamik XFA formlarını doldurulmuş bilgileriyle sayfa sayfa çizip **normal PDF** olarak kaydeder. Çıkan dosya her PDF okuyucuda, tarayıcıda ve telefonda açılır; metin seçilebilir kalır. |
 | **PDF'ten Resme** | Sayfaları 72 / 150 / 300 DPI PNG veya JPEG olarak kaydeder. |
 
 ### UYAP UDF
@@ -61,7 +63,7 @@
 
 ### Sayfa numarası ekle
 
-PDF üreten her araçta (PDF'e Dönüştür, Office'ten PDF'e, Resimden PDF'e, UDF Dönüştür ve PDF Birleştir) çıkan PDF'in her sayfasına sırayla numara eklenebilir:
+PDF üreten her araçta (PDF'e Dönüştür, Office'ten PDF'e, Resimden PDF'e, UDF Dönüştür, XFA Formundan PDF'e ve PDF Birleştir) çıkan PDF'in her sayfasına sırayla numara eklenebilir:
 
 - **Konum:** sol, orta veya sağ; üstte veya altta. Küçük bir sayfa resmi üzerinde tek tıkla seçilir.
 - **Biçim:** "1", "1 / 12", "Sayfa 1", "Sayfa 1 / 12" veya "- 1 -".
@@ -116,6 +118,15 @@ Satır kırılımları platformlar ve UYAP arasında yazı tipi ölçümü fark�
 
 Dönüştürülen UDF'yi UYAP'a göndermeden önce UYAP Doküman Editörü'nde açıp kontrol edin.
 
+### XFA formları
+
+Dinamik bir XFA formunda PDF'in kendisi tek bir "Lütfen bekleyin…" sayfası taşır; asıl form bir XML şablonu ve doldurulan veridir. Adobe Reader dışındaki okuyucular (Önizleme, tarayıcılar, telefonlar, UYAP) bu yüzden yalnızca o bekleme sayfasını gösterir. Uygulama formu gömülü [pdf.js](https://mozilla.github.io/pdf.js/) ile şablonundan ve verisinden yeniden dizer ve sonucu normal bir PDF olarak yazar:
+
+- **macOS:** Form ekran dışı bir WebKit görünümünde çizilir ve her sayfa vektör PDF olarak alınır.
+- **Windows:** Form gizli bir WebView2 penceresinde çizilip PDF'e yazdırılır.
+
+Form kutuları düz metne çevrilir (metin seçilebilir, alanlar artık doldurulamaz); alt bilgideki "Sayfa 3 / 12" gibi sayfa numaraları doldurulur; formun kendi düğmeleri ("Sayfa ekle", "Gönder"…) gizlenir. Formun yazı tipi bilgisayarda yoksa benzeri kullanılır; bu yüzden kutusuna sığmayan metin, sığana kadar hafifçe küçültülür ve yine de sığmayan alan kalırsa sonuç satırında bildirilir. Form içindeki hesaplama betikleri çalıştırılmaz. Görünüm yalnızca uygulamayla gelen dosyaları yükleyebilir; ağa erişimi kapalıdır. "PDF'e Dönüştür" aracına bırakılan XFA formları da aynı şekilde çevrilir.
+
 ### Office dosyaları
 
 Office'in görünümünü birebir çizebilen, uygulamaya gömülebilecek kadar küçük bir motor yoktur. Bu yüzden iki yol birlikte kullanılır; ikisi de tamamen çevrimdışıdır:
@@ -160,7 +171,7 @@ Uygulama arayüz için Windows'ta yerleşik olan Microsoft Edge WebView2'yi kull
 
 ### macOS
 
-Xcode Komut Satırı Araçları (Swift 5.10 veya üzeri) ve Rust gerekir. Ortak çekirdek iki mimari için derlendiğinden bir kez `rustup target add aarch64-apple-darwin x86_64-apple-darwin` çalıştırın.
+Xcode Komut Satırı Araçları (Swift 5.10 veya üzeri), Rust ve Node.js (pdf.js'i pakete koymak için) gerekir. Ortak çekirdek iki mimari için derlendiğinden bir kez `rustup target add aarch64-apple-darwin x86_64-apple-darwin` çalıştırın.
 
 ```bash
 git clone https://github.com/avazargozalli/belge-araclari.git
@@ -197,6 +208,7 @@ Sources/BelgeAraclari/        macOS uygulaması (SwiftUI)
     UDFMaker.swift            PDF / Word → UDF
     DocumentConverter.swift   Karışık dosyaları ve Office belgelerini PDF'e çevirme
     PageNumbering.swift       Sayfa numarası ekleme
+    XFA.swift                 Dinamik XFA formu → normal PDF (WKWebView + pdf.js)
     BelgeCore.swift           Paketteki ortak çekirdeği (belge-core) çalıştırma
     Support.swift             Dosya, çıktı ve görsel yardımcıları
   Models/                     Uygulama durumu ve araç modelleri
@@ -208,16 +220,18 @@ core/                         Ortak Rust çekirdeği (macOS'ta belge-core aracı
   src/pdf/read.rs             PDF okuyucu: harfler, yazı tipleri, renkler, çizgiler, resimler
   src/pdf/mod.rs              Sayfa düzeni → UDF
   src/pdf/numbers.rs          Sayfa numarası ekleme
+  src/pdf/xfa.rs              XFA formlarını tanıma
   src/udfout.rs               UYAP kurallarına uygun UDF yazıcısı ve denetleyicisi
   src/convert.rs              PDF / Word → UDF
   src/office.rs               Kurulu Microsoft Office / LibreOffice ile dönüştürme
 windows/                      Windows sürümü (Tauri 2)
   src-tauri/src/lib.rs        Arayüz ile motor arasındaki komutlar
   src-tauri/src/engine/       PDF motoru (Rust, lopdf): küçült, resimden PDF, birleştir, böl, şifrele
-  src-tauri/src/udf_print.rs  UDF'yi WebView2 ile PDF'e yazdırma
+  src-tauri/src/udf_print.rs  UDF'yi ve XFA formlarını WebView2 ile PDF'e yazdırma
   src-tauri/src/convert.rs    Karışık dosyaları ve Office belgelerini PDF'e çevirme
   ui/                         Arayüz (HTML/CSS/JS); sayfa görüntüleme için yerel pdf.js
-  tests/fixtures/             Örnek (gerçek veri içermeyen) UDF test dosyası
+  ui/xfa-print.*              XFA formunu çizen sayfa (macOS uygulaması da bunu kullanır)
+  tests/fixtures/             Örnek (gerçek veri içermeyen) UDF ve XFA test dosyaları
 Scripts/
   build.sh                    .app + .dmg paketleme
   make_icon.swift             Uygulama ikonunu çizer

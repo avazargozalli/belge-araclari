@@ -561,6 +561,42 @@ async fn to_udf(app: AppHandle, job: String, paths: Vec<String>, use_office: boo
     .await
 }
 
+// MARK: - XFA forms → PDF
+
+/// The PDF behind an XFA job, for the hidden window that draws it.
+#[tauri::command]
+async fn xfa_source(token: String, sources: State<'_, udf_print::XfaSources>) -> CmdResult<Response> {
+    let path = sources.0.lock().unwrap().get(&token).cloned().ok_or("Oturum bulunamadı")?;
+    let bytes = blocking(move || std::fs::read(&path)).await?.map_err(|e| e.to_string())?;
+    Ok(Response::new(bytes))
+}
+
+#[tauri::command]
+async fn xfa_to_pdf(app: AppHandle, job: String, paths: Vec<String>, numbers: Option<PageNumbers>, out_dir: Option<String>) -> CmdResult<Vec<ResultItem>> {
+    let inputs: Vec<PathBuf> = paths.iter().map(PathBuf::from).collect();
+    let chosen = chosen_dir(&out_dir);
+    let progress = reporter(&app, &job);
+    let mut items = vec![];
+    for (i, input) in inputs.iter().enumerate() {
+        progress(i as f64 / inputs.len().max(1) as f64, &format!("Form çiziliyor: {}", file_name(input)));
+        let out = unique_file(&directory_for(input, chosen.as_deref()), &format!("{} - normal", base_name(input)), "pdf");
+        items.push(match udf_print::xfa_to_pdf(&app, input, &out).await {
+            Ok((pages, overflowing)) => {
+                let mut detail = format!("{pages} sayfa · {}", human_size(file_size(&out)));
+                if overflowing > 0 {
+                    detail.push_str(&format!(" · {overflowing} alanda metin kutusuna sığmadı, kontrol edin"));
+                }
+                ResultItem::ok(&out, detail)
+            }
+            Err(e) => {
+                let _ = std::fs::remove_file(&out);
+                ResultItem::failed(file_name(input), e)
+            }
+        });
+    }
+    Ok(number_results(items, &numbers, &inputs))
+}
+
 /// Office suites found on this computer, for the settings dialog.
 #[tauri::command]
 async fn office_engines() -> CmdResult<Vec<String>> {
@@ -569,10 +605,11 @@ async fn office_engines() -> CmdResult<Vec<String>> {
 
 /// `BelgeAraclari.exe --udf-to-pdf input.udf output.pdf` converts without showing a window
 /// (used for batch work and by the Windows CI test).
-/// `--to-pdf input output.pdf` does the same for any supported file (Word, Excel, images…).
+/// `--to-pdf input output.pdf` does the same for any supported file (Word, Excel, images…);
+/// `--xfa-to-pdf form.pdf output.pdf` flattens a dynamic XFA form.
 fn cli_udf_request() -> Option<(PathBuf, PathBuf)> {
     let args: Vec<String> = std::env::args().collect();
-    let i = args.iter().position(|a| a == "--udf-to-pdf" || a == "--to-pdf")?;
+    let i = args.iter().position(|a| a == "--udf-to-pdf" || a == "--to-pdf" || a == "--xfa-to-pdf")?;
     Some((PathBuf::from(args.get(i + 1)?), PathBuf::from(args.get(i + 2)?)))
 }
 
@@ -645,6 +682,7 @@ pub fn run() {
         .plugin(tauri_plugin_opener::init())
         .manage(Sessions::default())
         .manage(udf_print::PrintPages::default())
+        .manage(udf_print::XfaSources::default())
         .register_asynchronous_uri_scheme_protocol(udf_print::SCHEME, |ctx, request, responder| {
             let html = udf_print::serve(ctx.app_handle(), request.uri().path());
             let response = match html {
@@ -656,7 +694,7 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             file_info, read_pdf, thumbnail, open_path, reveal_path, ghostscript, initial_files,
             compress, scan_begin, scan_page, scan_finish, scan_dpi,
-            images_to_pdf, udf_to_pdf, udf_to_docx, convert_to_pdf, office_engines, to_udf, pages_udf_finish, merge, split, organize,
+            images_to_pdf, udf_to_pdf, udf_to_docx, convert_to_pdf, office_engines, to_udf, pages_udf_finish, xfa_source, xfa_to_pdf, merge, split, organize,
             export_begin, export_page, export_finish, protect
         ])
         .setup(|app| {

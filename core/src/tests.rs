@@ -333,3 +333,14 @@ fn page_number_texts() {
     assert_eq!(n.text(3, 12), "Sayfa 3 / 12");
     assert!(crate::pdf::numbers::Numbering::parse("middle", "n", 1).is_none());
 }
+
+// MARK: - XFA forms
+
+#[test]
+fn xfa_forms_are_recognized() {
+    use crate::pdf::xfa::{kind, Xfa};
+    let form = std::fs::read(Path::new(env!("CARGO_MANIFEST_DIR")).join("../windows/tests/fixtures/ornek-xfa-form.pdf")).unwrap();
+    assert_eq!(kind(&form), Xfa::Dynamic);
+    assert_eq!(kind(&sample_pdf()), Xfa::None);
+    assert_eq!(kind(b"not a pdf"), Xfa::None);
+}

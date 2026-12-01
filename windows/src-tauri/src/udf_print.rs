@@ -184,3 +184,72 @@ pub async fn convert_many(app: &AppHandle, inputs: &[PathBuf], merge: bool, merg
     let _ = std::fs::remove_dir_all(&temp);
     results
 }
+
+// MARK: - XFA forms
+
+/// PDFs waiting to be drawn by `ui/xfa-print.html`, by job token.
+#[derive(Default)]
+pub struct XfaSources(pub Mutex<HashMap<String, PathBuf>>);
+
+/// Dynamic XFA form → ordinary PDF: the bundled pdf.js lays the form out with its data in a hidden
+/// window, which is then printed. Returns the page count and how many fields' text did not fit.
+pub async fn xfa_to_pdf(app: &AppHandle, input: &Path, output: &Path) -> Result<(u32, u32), String> {
+    let name = file_name(input);
+    let key = crate::token();
+    app.state::<XfaSources>().0.lock().map_err(|e| e.to_string())?.insert(key.clone(), input.to_path_buf());
+    let label = format!("xfa-{key}");
+    let page = format!("xfa-print.html?token={key}&unit=pt");
+    let built = tauri::WebviewWindowBuilder::new(app, &label, tauri::WebviewUrl::App(page.into()))
+        .title("Belge Araçları")
+        .inner_size(900.0, 700.0)
+        .position(-32000.0, -32000.0)
+        .skip_taskbar(true)
+        .decorations(false)
+        .focused(false)
+        .visible(true)
+        .build()
+        .map_err(|e| e.to_string());
+    let result = async {
+        let window = built?;
+        let outcome = async {
+            let started = Instant::now();
+            let detail = loop {
+                if let Some(fragment) = window.url().ok().and_then(|u| u.fragment().map(str::to_string)) {
+                    if let Some(detail) = fragment.strip_prefix("ready=") {
+                        break detail.to_string();
+                    }
+                    if let Some(code) = fragment.strip_prefix("error=") {
+                        return Err(match code {
+                            "not-xfa" => format!("\"{name}\" bir XFA formu değil; zaten normal bir PDF."),
+                            "locked" => format!("\"{name}\" şifreli. Önce \"PDF Şifrele\" aracından şifresini kaldırın."),
+                            "open" => format!("\"{name}\" açılamadı. Dosya bozuk veya desteklenmeyen bir biçimde olabilir."),
+                            _ => format!("\"{name}\" içindeki XFA formu çizilemedi."),
+                        });
+                    }
+                }
+                if started.elapsed() > Duration::from_secs(120) {
+                    return Err(format!("\"{name}\" çizilirken zaman aşımı oluştu."));
+                }
+                tokio_sleep(Duration::from_millis(100)).await;
+            };
+            // "<pages>:<width>x<height>:<overflowing>", sizes in points.
+            let mut parts = detail.split(':');
+            let pages: u32 = parts.next().and_then(|v| v.parse().ok()).unwrap_or(0);
+            let (w, h) = parts.next().and_then(|s| s.split_once('x')).and_then(|(w, h)| Some((w.parse::<f32>().ok()?, h.parse::<f32>().ok()?))).unwrap_or((595.28, 841.89));
+            let overflowing: u32 = parts.next().and_then(|v| v.parse().ok()).unwrap_or(0);
+            print_to_pdf(&window, output, (w, h), (0.0, 0.0), (0.0, 0.0)).await?;
+            Ok((pages, overflowing))
+        }
+        .await;
+        let _ = window.destroy();
+        outcome
+    }
+    .await;
+    if let Ok(mut sources) = app.state::<XfaSources>().0.lock() {
+        sources.remove(&key);
+    }
+    let (pages, overflowing) = result?;
+    // The printed file is the truth about the page count.
+    let printed = ops::page_count(output).map(|p| p.0).unwrap_or(pages);
+    Ok((printed, overflowing))
+}

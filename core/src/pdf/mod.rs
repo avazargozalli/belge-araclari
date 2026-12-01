@@ -9,6 +9,7 @@
 
 pub mod numbers;
 pub mod read;
+pub mod xfa;
 
 use std::collections::HashMap;
 use std::path::Path;

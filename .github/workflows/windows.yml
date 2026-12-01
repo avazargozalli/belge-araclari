@@ -235,6 +235,38 @@ jobs:
               print(path, "valid:", units, "characters")
           EOF
 
+      - name: Flatten the sample dynamic XFA form with the installed app
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $destination = Join-Path $env:RUNNER_TEMP 'belge-araclari'
+          $exe = Get-ChildItem "$destination/*.exe" | Where-Object { $_.Name -notmatch 'uninstall' } | Select-Object -First 1
+          $form = (Resolve-Path 'tests/fixtures/ornek-xfa-form.pdf').Path
+          $out = Join-Path $env:RUNNER_TEMP 'udf-check/xfa-normal.pdf'
+          $process = Start-Process -FilePath $exe.FullName -ArgumentList @('--xfa-to-pdf', "`"$form`"", "`"$out`"") -PassThru
+          if (-not $process.WaitForExit(180000)) { Stop-Process -Id $process.Id -Force; throw 'XFA conversion timed out' }
+          if ($process.ExitCode -ne 0) { throw "XFA conversion failed with exit code $($process.ExitCode)" }
+          if (-not (Test-Path $out)) { throw 'XFA conversion produced no file' }
+          Write-Output "XFA → PDF: $((Get-Item $out).Length) bytes"
+
+      - name: Check the flattened form
+        env:
+          PYTHONIOENCODING: utf-8
+        run: |
+          python - "$RUNNER_TEMP/udf-check/xfa-normal.pdf" <<'EOF'
+          import sys
+          from pypdf import PdfReader
+          reader = PdfReader(sys.argv[1])
+          text = "\n".join(page.extract_text() or "" for page in reader.pages)
+          print("pages:", len(reader.pages))
+          assert len(reader.pages) == 2, f"expected 2 pages, got {len(reader.pages)}"
+          assert "BAŞVURU FORMU" in text and "EK-46" in text, "form text missing"
+          assert "Please wait" not in text, "placeholder page was kept"
+          catalog = reader.trailer["/Root"]
+          assert "/XFA" not in catalog.get("/AcroForm", {}), "output is still an XFA form"
+          print("XFA form flattened: passed")
+          EOF
+
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         if: always()
         with:

@@ -182,6 +182,35 @@ struct ConvertView: View {
     }
 }
 
+// MARK: - XFA form → PDF
+
+struct XFAView: View {
+    @Bindable var model: XFAModel
+    private let tool = Tool.xfaToPDF
+
+    var body: some View {
+        ToolPage(tool: tool) {
+            FilePicker(store: model.store, tool: tool, title: "XFA formlarını buraya sürükleyin",
+                       subtitle: "Dinamik XFA içeren PDF dosyaları · Her form ayrı bir normal PDF olur",
+                       listTitle: "Formlar")
+
+            VStack(alignment: .leading, spacing: 16) {
+                SectionTitle(text: "Çıktı")
+                PageNumberOptions(numbering: $model.numbering, tint: tool.tint)
+                Banner(text: "Form, doldurulmuş bilgileriyle birlikte sayfa sayfa çizilir ve her PDF okuyucuda açılan normal bir PDF olarak kaydedilir; metin seçilebilir kalır. Çıkan PDF'te alanlar artık doldurulamaz. Formun kendi düğmeleri gizlenir; form içindeki hesaplama betikleri çalıştırılmaz. Orijinal form değişmez.")
+            }
+            .card()
+
+            ResultsView(job: model.job, tint: tool.tint)
+        } bar: {
+            ActionBar(job: model.job, tool: tool, title: "Normal PDF'e Çevir",
+                      info: model.store.files.isEmpty ? "XFA formu ekleyin" : "\(model.store.files.count) form",
+                      disabled: model.store.files.isEmpty, action: model.start)
+        }
+        .animation(.snappy, value: model.store.files.count)
+    }
+}
+
 // MARK: - PDF / Word → UDF
 
 struct ToUDFView: View {

@@ -92,6 +92,12 @@ fn main() -> ExitCode {
             }
             ExitCode::SUCCESS
         }
+        // Exit code 0: dynamic XFA form, 4: static XFA form, 1: ordinary PDF.
+        [command, input] if command == "xfa-kind" => match std::fs::read(input).map(|b| belge_core::pdf::xfa::kind(&b)) {
+            Ok(belge_core::pdf::xfa::Xfa::Dynamic) => ExitCode::SUCCESS,
+            Ok(belge_core::pdf::xfa::Xfa::Static) => ExitCode::from(4),
+            _ => ExitCode::FAILURE,
+        },
         [command, input] if command == "udf-check" => {
             let xml = std::fs::File::open(input).ok().and_then(|f| zip::ZipArchive::new(f).ok()).and_then(|mut z| {
                 use std::io::Read;

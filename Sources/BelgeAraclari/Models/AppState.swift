@@ -4,7 +4,7 @@ import PDFKit
 import ImageIO
 
 enum Tool: String, CaseIterable, Identifiable, Hashable {
-    case convert, compress, imagesToPDF, udfToPDF, toUDF, officeToPDF, merge, split, organize, pdfToImages, protect
+    case convert, compress, imagesToPDF, udfToPDF, toUDF, officeToPDF, xfaToPDF, merge, split, organize, pdfToImages, protect
     var id: String { rawValue }
 
     var title: String {
@@ -13,6 +13,7 @@ enum Tool: String, CaseIterable, Identifiable, Hashable {
         case .compress: return "PDF Küçült"
         case .officeToPDF: return "Office'ten PDF'e"
         case .toUDF: return "UDF'ye Dönüştür"
+        case .xfaToPDF: return "XFA Formundan PDF'e"
         case .imagesToPDF: return "Resimden PDF'e"
         case .udfToPDF: return "UDF Dönüştür"
         case .merge: return "PDF Birleştir"
@@ -27,6 +28,7 @@ enum Tool: String, CaseIterable, Identifiable, Hashable {
         switch self {
         case .convert: return "Word, Excel, UDF, resim ve PDF dosyalarını tek seferde PDF'e çevirin; ayrı ayrı veya tek PDF olarak."
         case .officeToPDF: return "Word, Excel ve PowerPoint dosyalarını PDF'e çevirin, isterseniz tek PDF'te birleştirin."
+        case .xfaToPDF: return "Yalnızca Adobe Reader'da açılan dinamik XFA formlarını, doldurulmuş hâliyle her yerde açılan normal PDF'e çevirin."
         case .toUDF: return "PDF ve Word belgelerini yazı tipi, hizalama, tablo ve antetiyle birlikte UYAP UDF belgesine çevirin."
         case .compress: return "PDF dosyalarını makul kaliteyle sıkıştırın veya daha küçük hale getirin."
         case .imagesToPDF: return "JPG, PNG, WEBP, HEIC ve TIFF resimlerini tek PDF yapın."
@@ -44,6 +46,7 @@ enum Tool: String, CaseIterable, Identifiable, Hashable {
         case .convert: return "arrow.triangle.2.circlepath.doc.on.clipboard"
         case .officeToPDF: return "doc.richtext"
         case .toUDF: return "doc.badge.arrow.up"
+        case .xfaToPDF: return "list.bullet.rectangle.portrait"
         case .compress: return "arrow.down.right.and.arrow.up.left"
         case .imagesToPDF: return "photo.on.rectangle.angled"
         case .udfToPDF: return "doc.text"
@@ -60,6 +63,7 @@ enum Tool: String, CaseIterable, Identifiable, Hashable {
         case .convert: return Color(red: 0.85, green: 0.42, blue: 0.1)
         case .officeToPDF: return Color(red: 0.16, green: 0.36, blue: 0.75)
         case .toUDF: return Color(red: 0.6, green: 0.15, blue: 0.3)
+        case .xfaToPDF: return Color(red: 0.45, green: 0.3, blue: 0.7)
         case .compress: return Color(red: 0.06, green: 0.62, blue: 0.47)
         case .imagesToPDF: return Color(red: 0.15, green: 0.45, blue: 0.95)
         case .udfToPDF: return Color(red: 0.78, green: 0.2, blue: 0.24)
@@ -100,6 +104,7 @@ final class AppState {
     let convert = ConvertModel(kind: .any)
     let office = ConvertModel(kind: .office)
     let toUDF = ToUDFModel()
+    let xfa = XFAModel()
     let merge = MergeModel()
     let split = SplitModel()
     let organize = OrganizeModel()
@@ -112,6 +117,10 @@ final class AppState {
         let files = FileTypes.expand(urls)
         if selection == .tool(.toUDF) {
             toUDF.store.add(files)
+            return
+        }
+        if selection == .tool(.xfaToPDF) {
+            xfa.store.add(files)
             return
         }
         let kinds = Set(files.compactMap { url -> Int? in
@@ -157,7 +166,7 @@ final class AppState {
         case .organize: organize.load(pdfs.first)
         case .pdfToImages: pdfToImages.store.add(pdfs)
         case .protect: protect.store.add(pdfs)
-        case .imagesToPDF, .udfToPDF, .officeToPDF, .convert, .toUDF: break
+        case .imagesToPDF, .udfToPDF, .officeToPDF, .convert, .toUDF, .xfaToPDF: break
         }
         selection = .tool(tool)
     }

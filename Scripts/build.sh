@@ -9,7 +9,7 @@ cd "$ROOT"
 APP_NAME="Belge Araçları"
 EXECUTABLE="BelgeAraclari"
 BUNDLE_ID="com.azargozalli.belgearaclari"
-VERSION="1.6.0"
+VERSION="1.7.0"
 BUILD_NUMBER="1"
 DIST="$ROOT/dist"
 APP="$DIST/$APP_NAME.app"
@@ -32,6 +32,16 @@ rm -rf "$APP"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
 cp "$BIN" "$APP/Contents/MacOS/$EXECUTABLE"
 cp "$CORE_BIN" "$APP/Contents/MacOS/belge-core"
+
+# XFA forms are drawn by pdf.js in a web view: the page and pdf.js are shared with the Windows app.
+UI="$ROOT/windows/ui"
+if [[ ! -f "$UI/vendor/pdfjs/xfa.css" ]]; then
+  echo "▸ pdf.js hazırlanıyor (npm)…"
+  (cd "$ROOT/windows" && { [[ -d node_modules/pdfjs-dist ]] || npm ci --ignore-scripts; } && node scripts/copy-vendor.mjs)
+fi
+mkdir -p "$APP/Contents/Resources/xfa/vendor"
+cp "$UI/xfa-print.html" "$UI/xfa-print.js" "$APP/Contents/Resources/xfa/"
+cp -R "$UI/vendor/pdfjs" "$APP/Contents/Resources/xfa/vendor/"
 
 ICON_SRC="$ROOT/Resources/AppIcon.png"
 if [[ ! -f "$ICON_SRC" ]]; then

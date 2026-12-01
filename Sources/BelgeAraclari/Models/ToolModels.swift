@@ -91,6 +91,23 @@ final class UDFModel {
     }
 }
 
+/// "XFA Formundan PDF'e": dynamic XFA forms → ordinary PDF.
+@MainActor
+@Observable
+final class XFAModel {
+    let store = FileStore(kind: .pdf)
+    let job = Job()
+    var numbering = PageNumbering()
+
+    func start() {
+        let urls = store.files.map(\.url)
+        let numbering = numbering
+        job.run { progress in
+            numbering.apply(XFARenderer.convert(urls, progress: progress), skip: Set(urls))
+        }
+    }
+}
+
 /// "UDF'ye Dönüştür": PDF and Word documents → UYAP UDF.
 @MainActor
 @Observable

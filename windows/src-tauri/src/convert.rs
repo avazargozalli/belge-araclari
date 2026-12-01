@@ -63,6 +63,12 @@ async fn office_to_pdf(app: &AppHandle, input: &Path, output: &Path, use_office:
 pub async fn to_pdf(app: &AppHandle, input: &Path, output: &Path, image_page: PageSize, use_office: bool) -> Result<Option<String>, String> {
     let ext = extension(input);
     if ext == "pdf" {
+        // A dynamic XFA form would otherwise contribute only its "please wait" page.
+        let bytes = std::fs::read(input).map_err(|_| format!("\"{}\" açılamadı.", file_name(input)))?;
+        if belge_core::pdf::xfa::kind(&bytes) == belge_core::pdf::xfa::Xfa::Dynamic {
+            udf_print::xfa_to_pdf(app, input, output).await?;
+            return Ok(Some("XFA formu".into()));
+        }
         std::fs::copy(input, output).map_err(|_| format!("\"{}\" kopyalanamadı.", file_name(input)))?;
         return Ok(None);
     }
@@ -101,11 +107,13 @@ pub async fn convert_many(
     let mut parts = vec![];
     for (i, input) in inputs.iter().enumerate() {
         progress(i as f64 / inputs.len().max(1) as f64 * if merge { 0.9 } else { 1.0 }, &format!("Dönüştürülüyor: {}", file_name(input)));
-        if !merge && extension(input) == "pdf" {
+        let dynamic_form = extension(input) == "pdf" && std::fs::read(input).is_ok_and(|b| belge_core::pdf::xfa::kind(&b) == belge_core::pdf::xfa::Xfa::Dynamic);
+        if !merge && extension(input) == "pdf" && !dynamic_form {
             results.push(Outcome::Kept(input.clone()));
             continue;
         }
-        let out = if merge { temp.join(format!("{i}.pdf")) } else { unique_file(&dir_for(input), &base_name(input), "pdf") };
+        let base = if dynamic_form { format!("{} - normal", base_name(input)) } else { base_name(input) };
+        let out = if merge { temp.join(format!("{i}.pdf")) } else { unique_file(&dir_for(input), &base, "pdf") };
         match to_pdf(app, input, &out, image_page, use_office).await {
             Ok(_) if merge => parts.push(out),
             Ok(how) => {
